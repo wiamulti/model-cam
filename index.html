@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="模型相機">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>模型相機</title>
+<style>
+/* VOICE: 安靜的相機工具，提示短、一眼看懂
+   IDEA: iPhone 相機 App 的取景器，多一位站在旁邊的模型攝影老師
+   PICTURE: 全螢幕即時畫面＋黃色構圖線＋目標框
+   COLOUR and TYPE: 純黑、取景器黃 #ffd60a、狀態綠 #30d158／橘 #ff9f0a；系統字
+   LAYOUT: 上方提示膠囊、中間取景、下方構圖切換＋參數卡＋快門 */
+:root{color-scheme:dark;--y:#ffd60a;--g:#30d158;--o:#ff9f0a;--panel:rgba(28,28,30,.86);--dim:#a1a1a6}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#f5f5f7;font:15px/1.45 -apple-system,"PingFang TC","Noto Sans TC",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit}
+button:focus-visible,select:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#stage{position:relative;flex:1;overflow:hidden;background:#111}
+#vid,#still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#still{display:none}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.top{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 12px 0;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.pill{max-width:100%;padding:8px 14px;border-radius:18px;background:var(--panel);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font-size:15px;font-weight:600;display:flex;gap:8px;align-items:center}
+.pill i{width:10px;height:10px;border-radius:50%;flex:none;background:var(--o)}
+.pill.ok i{background:var(--g)}
+.pill small{font-weight:400;color:var(--dim);font-size:13px}
+.lvl{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 8px);font:600 13px ui-monospace,monospace;color:var(--dim);background:var(--panel);padding:4px 8px;border-radius:10px;display:none}
+.lvl.ok{color:var(--g)}
+.bar{background:#000;padding:8px 0 calc(env(safe-area-inset-bottom) + 10px)}
+.modes{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 40vw 8px;scrollbar-width:none}
+.modes::-webkit-scrollbar{display:none}
+.modes button{flex:none;scroll-snap-align:center;background:none;border:0;padding:6px 2px;color:#8e8e93;font-weight:600;font-size:15px;min-height:36px;cursor:pointer;white-space:nowrap}
+.modes button[aria-pressed=true]{color:var(--y)}
+.card{margin:2px 12px 8px;background:#1c1c1e;border-radius:16px;padding:10px 12px}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px}
+.kv div{font-size:13px;color:var(--dim)}
+.kv b{display:block;color:#f5f5f7;font-size:15px;font-weight:600;line-height:1.25}
+.more{display:none;margin-top:8px;border-top:1px solid #2c2c2e;padding-top:8px;font-size:14px;max-height:34vh;overflow:auto}
+.more.on{display:block}
+.more ul{margin:0 0 6px;padding-left:1.1em}.more li{margin:3px 0}
+.more h4{margin:8px 0 4px;font-size:14px;color:var(--y)}
+.row{display:flex;align-items:center;justify-content:space-between;padding:0 22px}
+.round{width:48px;height:48px;border-radius:50%;background:#1c1c1e;border:0;display:grid;place-items:center;font-size:13px;font-weight:600;cursor:pointer}
+.round[aria-pressed=true]{color:var(--y)}
+#shut{width:72px;height:72px;border-radius:50%;border:4px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #000;cursor:pointer}
+#shut:active{transform:scale(.94)}
+.gate{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 35%,#2a2a2e,#000 70%)}
+.gate h1{font-size:30px;margin:0;line-height:1.15}
+.gate p{margin:0;color:var(--dim);max-width:30em}
+.btn{min-height:50px;padding:0 26px;border-radius:25px;border:0;background:var(--y);color:#111;font-weight:700;font-size:17px;cursor:pointer}
+.btn.ghost{background:#2c2c2e;color:#f5f5f7}
+.btn.sm{min-height:40px;font-size:14px;padding:0 16px}
+#sheet{position:absolute;inset:0;background:rgba(0,0,0,.9);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px}
+#sheet img{max-width:100%;max-height:70%;border-radius:10px}
+#sheet p{color:var(--dim);margin:0;text-align:center}
+.vis{position:absolute;width:1px;height:1px;opacity:0}
+
+.pos{margin:0 12px 4px;background:#1c1c1e;border-radius:14px;padding:8px 12px;display:grid;gap:6px;pointer-events:none}
+.g{display:grid;grid-template-columns:2.6em minmax(0,1fr);gap:4px 8px;align-items:center;font-size:13px}
+.g>span{color:var(--dim)}
+.tr{position:relative;height:8px;border-radius:4px;background:#3a3a3c}
+.tr i{position:absolute;top:0;bottom:0;border-radius:4px;background:rgba(48,209,88,.55)}
+.tr b{position:absolute;top:-4px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 0 1px #000;transition:left .25s}
+.tr b.ok{background:var(--g)}
+.g em{grid-column:2;font-style:normal;font-size:13px;color:#f5f5f7;display:flex;justify-content:space-between;gap:8px}
+.g em small{color:var(--dim);font-size:12px;white-space:nowrap}
+.kv .sc{color:var(--y)}
+.prep{position:fixed;inset:0;z-index:6;background:#0b0b0c;display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 18px calc(env(safe-area-inset-bottom) + 14px);overflow:auto}
+.prep #ltBox ul{margin:6px 0;padding-left:1.1em;font-size:14px}.prep #ltBox li{margin:3px 0}.prep #ltBox p{margin:0;color:var(--dim);font-size:14px}
+.prep>*{flex-shrink:0}
+.prep h2{font-size:24px;margin:0 0 4px}.prep .sub2{color:var(--dim);margin:0 0 12px;font-size:14px}
+.bgrec{display:flex;gap:12px;align-items:center;background:#1c1c1e;border-radius:14px;padding:12px;margin-bottom:10px}
+.bgrec i{width:44px;height:44px;border-radius:10px;flex:none;border:1px solid #3a3a3c}
+.bgrec b{display:block;font-size:16px}.bgrec span{color:var(--dim);font-size:13px}
+.pl label{display:flex;gap:12px;align-items:flex-start;padding:10px 2px;border-top:1px solid #2c2c2e;cursor:pointer}
+.pl input{width:22px;height:22px;accent-color:var(--y);flex:none;margin-top:2px}
+.pl b{display:block;font-size:15px}.pl span{color:var(--dim);font-size:13px}
+.pl input:checked~div b{color:var(--dim);text-decoration:line-through}
+.pfoot{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+#prepBtn{position:absolute;left:12px;top:calc(env(safe-area-inset-top) + 8px);min-height:32px;padding:0 12px;border-radius:16px;border:0;background:var(--panel);color:#f5f5f7;font-size:13px;cursor:pointer;z-index:2}
+.lts{display:flex;gap:6px;overflow-x:auto;padding:0 12px 6px;scrollbar-width:none}.lts::-webkit-scrollbar{display:none}
+.lts button{flex:none;min-height:32px;padding:0 12px;border-radius:16px;border:1px solid #3a3a3c;background:none;color:#c7c7cc;font-size:13px;cursor:pointer;display:flex;gap:6px;align-items:center}
+.lts button i{width:10px;height:10px;border-radius:50%}
+.lts button[aria-pressed=true]{border-color:var(--y);color:var(--y)}
+.lsvg{width:100%;max-width:300px;display:block;margin:6px auto}
+.oc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.oc button{min-height:36px;padding:0 12px;border-radius:18px;border:0;background:#2c2c2e;color:#f5f5f7;font-size:14px;cursor:pointer}
+.oc button.hl{background:var(--y);color:#111;font-weight:700}
+.chk{background:repeating-conic-gradient(#3a3a3c 0 25%,#262628 0 50%) 0 0/16px 16px}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.v360{position:fixed;inset:0;background:#000;display:none;flex-direction:column;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 12px);z-index:5;overflow:auto}
+.vtop{width:100%;display:flex;justify-content:space-between;align-items:center;color:var(--dim);font-size:14px}
+#vc{max-width:100%;max-height:50vh;border-radius:10px;touch-action:none;cursor:grab}
+.vrow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;font-size:14px;color:var(--dim)}
+.v360 select{min-height:40px;border-radius:20px;background:#2c2c2e;color:#fff;border:0;padding:0 12px;font-size:16px}
+.v360 input[type=range],#sheet input[type=range]{width:170px;accent-color:#ffd60a}
+.vmsg{color:var(--dim);font-size:13px;text-align:center;margin:0;min-height:1.4em}
+.vmsg a{color:var(--y)}
+.gi{background:#1c1c1e;border-radius:12px;padding:6px;border:0;color:#f5f5f7;text-align:left;cursor:pointer}
+.gi img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block;background:#2c2c2e}
+.gi span{display:block;font-size:12px;color:var(--dim);margin-top:4px}
+.gi .del{float:right;color:#ff6961}
+#vCut[aria-pressed=true]{background:var(--y);color:#111}
+@media(prefers-reduced-motion:no-preference){.pill{transition:background .2s}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <video id="vid" playsinline muted autoplay></video>
+    <img id="still" alt="分析中的照片">
+    <canvas id="ov"></canvas>
+    <div id="flash"></div>
+    <div class="top" aria-live="polite"><div class="pill" id="hint"><i></i><span>準備中</span></div><div class="pill" id="hint2" style="display:none"><i></i><span></span></div></div>
+    <div class="lvl" id="lvl">0°</div>
+    <button id="prepBtn">佈置・光調</button>
+
+    <div class="gate" id="gate">
+      <h1>模型相機</h1>
+      <p>即時構圖線＋曝光、燈光與鏡頭建議。先在這裡把構圖與光線調好，再用 iPhone 相機或這裡的快門拍下。</p>
+      <button class="btn" id="start">開啟相機</button>
+      <label class="btn ghost sm" for="pick">改用照片分析</label>
+      <button class="btn ghost sm" id="galBtn">我的 360 作品</button>
+      <button class="btn ghost sm" id="gatePrep">佈置與光調</button>
+      <input class="vis" type="file" id="pick" accept="image/*">
+      <p id="gateMsg" style="font-size:13px"></p>
+    </div>
+
+    <div id="sheet" role="dialog" aria-label="拍下的照片">
+      <img id="shotImg" class="chk" alt="拍下的照片">
+      <p id="shotMsg">去背請用素色背景（綠色紙效果最好）</p>
+      <div class="vrow"><button class="btn ghost sm" id="cutBtn">去背</button><label>強度 <input type="range" id="cutTol" min="10" max="100" value="40"></label></div>
+      <div style="display:flex;gap:10px"><button class="btn sm" id="share">儲存／分享</button><button class="btn ghost sm" id="closeSheet">繼續拍</button></div>
+    </div>
+  </div>
+
+  <div class="bar">
+  <div class="pos" id="pos">
+    <div class="g"><span>距離</span><div class="tr"><i id="dZone"></i><b id="dMk"></b></div><em><span id="dTxt">等待主體</span><small>近 ← → 遠</small></em></div>
+    <div class="g"><span>角度</span><div class="tr"><i id="aZone"></i><b id="aMk"></b></div><em><span id="aTxt">需要動作感測</span><small>俯 ← → 仰</small></em></div>
+  </div>
+    <div class="modes" id="modes" role="toolbar" aria-label="構圖"></div>
+    <div class="card" id="card">
+      <div class="kv" id="kv"></div>
+      <div class="oc" id="orbCtl" style="display:none"><button id="oN">24 張</button><button id="oM">自動（轉盤）</button><button id="oI">每 3 秒</button><button id="oV">檢視</button><button id="oR">重來</button><button id="oG">作品</button></div>
+      <div id="moreHint" style="font-size:12px;color:#8e8e93;margin-top:6px">點這裡看燈光、構圖要點 ▾</div>
+      <div class="more" id="more"></div>
+    </div>
+    <div class="row">
+      <button class="round" id="grid" aria-pressed="true" aria-label="構圖線">線</button>
+      <button id="shut" aria-label="拍照"></button>
+      <button class="round" id="lens" aria-label="切換鏡頭">1×</button>
+    </div>
+  </div>
+</div>
+
+<div class="prep" id="prep" role="dialog" aria-label="佈置與光調">
+  <h2>佈置與光調</h2>
+  <p class="sub2" id="prepFor"></p>
+  <h4 style="margin:6px 0;color:var(--y)">選擇光調</h4>
+  <div class="lts" id="lts" role="toolbar" aria-label="光調" style="padding:0 0 6px"></div>
+  <div id="ltBox"></div>
+  <h4 style="margin:12px 0 6px;color:var(--y)">背景</h4>
+  <div class="bgrec"><i id="prepSw"></i><div><b id="prepBg"></b><span id="prepWhy"></span></div></div>
+  <h4 style="margin:12px 0 6px;color:var(--y)">拍攝前檢查</h4>
+  <div class="pl" id="prepList"></div>
+  <div class="pfoot"><button class="btn" id="prepGo">完成，回到相機</button></div></div>
+
+<div class="v360" id="gal" role="dialog" aria-label="360 作品">
+  <div class="vtop"><button class="btn ghost sm" id="galClose">返回</button><span>我的 360 作品</span></div>
+  <div id="galList" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%"></div>
+  <p class="vmsg" id="galMsg"></p>
+</div>
+
+<div class="v360" id="v360" role="dialog" aria-label="360 環繞檢視">
+  <div class="vtop"><button class="btn ghost sm" id="vClose">返回相機</button><span id="vInfo"></span></div>
+  <canvas id="vc" class="chk"></canvas>
+  <p class="vmsg">手指左右滑動旋轉，放開會順勢轉一下</p>
+  <div class="vrow"><button class="btn sm" id="vPlay">播放</button><button class="btn ghost sm" id="vCut" aria-pressed="false">去背</button>
+    <select id="vBg" aria-label="去背後背景"><option value="white">白底</option><option value="none">透明</option><option value="gray">灰底</option><option value="black">黑底</option></select></div>
+  <div class="vrow"><label>去背強度 <input type="range" id="vTol" min="10" max="100" value="40"></label></div>
+  <div class="vrow"><button class="btn sm" id="vVid">匯出影片</button><button class="btn ghost sm" id="vPics">儲存照片</button><button class="btn ghost sm" id="vRedo">重拍</button></div>
+  <div class="vrow"><button class="btn ghost sm" id="vSave">存到作品</button><button class="btn ghost sm" id="vHtml">匯出可拖曳網頁</button></div>
+  <p class="vmsg" id="vMsg"></p>
+</div>
+
+<script>
+{
+const M=[
+{id:'front',name:'全機正面',lens:'2×',mode:'人像',ap:'f/4–5.6',ev:'−0.3',dist:'30–50 cm',focus:'點臉部',light:'左右兩側 45° 柔光',
+ tips:['機體正面對準鏡頭，中線對齊畫面中線','手機高度在胸口，略微仰拍更有氣勢','上下各留 5–10% 空間，腳不要被切掉','人像模式光圈 f/4 以上，整台都清楚、背景微虛'],
+ why:'iPhone 實體光圈固定；這裡的光圈指人像模式的景深 f 值，數字越大，清楚的範圍越深。',
+ check:{h:[.6,.88],cx:[.44,.56],sym:true}},
+{id:'hero',name:'全機斜角',lens:'2×',mode:'人像',ap:'f/2.8–4',ev:'−0.3',dist:'30–50 cm',focus:'點頭部',light:'主燈側前 45°＋白紙補光',
+ tips:['機體斜放 30–45°，擺出對角線動作','頭部放在上方三分線交點','視線、槍口方向多留空間','手機放低到腰部高度往上拍，英雄感最強'],
+ why:'f/2.8–4 讓背景虛化、機體仍清楚；邊緣（天線、武器）若被誤虛化就把 f 值調大。',
+ check:{h:[.55,.88],third:true}},
+{id:'bust',name:'半身特寫',lens:'2×',mode:'人像／照片',ap:'f/2.8',ev:'−0.3',dist:'15–25 cm',focus:'點眼睛／感測器',light:'側光凸顯刻線＋眼睛補光',
+ tips:['頭部放上方三分線交點，臉朝向的那側留空','裁在腰部或胸口，不要切在關節','背景越遠越好虛化','距離太近人像模式會提示「移遠一點」，改照片模式'],
+ why:'臉部是焦點，光圈小數字讓背景散開；照片模式下用距離控制虛化。',
+ check:{bust:true}},
+{id:'part',name:'局部零件',lens:'微距',mode:'照片',ap:'—',ev:'−0.3',dist:'2–14 cm',focus:'點最重要的細節',light:'低角度側光讓刻線出陰影',
+ tips:['Pro 機型靠近到小花圖示亮起＝微距；一般機型用 2× 最近距離再裁切','只拍一個重點：關節機構、噴口、標誌、水貼','零件填滿畫面一半以上','手機固定＋3 秒計時，微距手震會放大'],
+ why:'微距景深只有幾公釐，對焦點就是重點；此時沒有光圈可調，靠對焦位置決定清楚的地方。',
+ check:{fill:.35}},
+{id:'flat',name:'零件平鋪',lens:'1×',mode:'照片',ap:'—',ev:'+0.3',dist:'俯拍 30–50 cm',focus:'點中央零件',light:'窗邊或兩側均勻光，避免手機影子',
+ tips:['手機與桌面平行，水平儀十字重疊','零件依大小或部位排列，間距一致','對齊格線，四周留相同邊界','白色背景加一點曝光，背景才夠白'],
+ why:'平鋪是「整齊」的照片：靠俯拍水平、均勻光與對齊，不需要背景虛化。',
+ check:{flat:true,fill:.25}},
+{id:'back',name:'背面全機',lens:'2×',mode:'人像',ap:'f/4–5.6',ev:'−0.3',focus:'點背包',light:'主燈斜後方打背包＋前方白紙補光',
+ tips:['機體背對鏡頭，或斜後方 30° 讓頭部側臉入鏡','背包、推進器放畫面中央偏上','頭部轉回來看鏡頭，畫面更有故事','噴射口下方留空間，像要起飛'],
+ why:'背面細節多在背包，f/4 以上讓背包到肩甲都清楚。',
+ check:{h:[.6,.88],cx:[.4,.6]}},
+{id:'side',name:'側面全機',lens:'2×',mode:'人像',ap:'f/4',ev:'−0.3',focus:'點頭部',light:'主燈在鏡頭同側 45°，輪廓才清楚',
+ tips:['機體轉正側 90°，輪廓與比例最清楚','機體朝向的那側留 2/3 空間','手機與腰部同高，避免頭大腳小','刀、槍、天線的長度在側面最能看出來'],
+ why:'側面要看清整條輪廓，f/4 讓前後裝甲都清楚。',
+ check:{h:[.6,.88],third:true}},
+{id:'high',name:'高角度俯視',lens:'2×',mode:'人像',ap:'f/4',ev:'−0.3',focus:'點頭部',light:'頂燈改側上方，避免頭頂反光',
+ tips:['從斜上方 25–45° 往下拍，看得到肩甲、頭頂和地台','讓機體抬頭看鏡頭，會有被俯瞰的戲劇感','適合展示地台、情景、相框','頭部放上方三分線'],
+ why:'俯角時腳離鏡頭較遠，f/4 以上避免腳部糊掉。',
+ check:{h:[.5,.85]}},
+{id:'weapon',name:'武器透視',lens:'1×',mode:'照片',ap:'—',ev:'−0.3',focus:'點武器前端或臉（二選一）',light:'側光＋武器前端加一點亮',
+ tips:['武器或拳頭朝鏡頭伸出，前大後小的誇張透視','用 1× 靠近才有透視感，2× 反而會壓平','機體沿對角線擺，武器從角落伸出','對焦點決定主角：武器清楚或臉清楚'],
+ why:'透視靠距離不靠光圈；1× 貼近時前後大小差最大。',
+ check:{fill:.4}},
+{id:'rim',name:'逆光輪廓',lens:'2×',mode:'照片',ap:'—',ev:'−1.0',focus:'長按亮邊鎖定',light:'燈在機體後方斜 45°，背景黑紙',
+ tips:['背景用黑紙，燈從後方打出一圈白邊','長按亮邊鎖定，曝光拉到 −1.0 以下','前方放小白卡，臉部留一點細節','鏡頭不要直接看到燈，避免眩光'],
+ why:'這是「暗」的照片，靠曝光補償壓暗，讓輪廓光跳出來。',
+ check:{h:[.55,.88],dark:true}},
+{id:'orbit',name:'360 環繞',lens:'1×',mode:'照片',ap:'—',ev:'鎖定',focus:'長按機體鎖定 AE/AF',light:'兩側均勻柔光，旋轉時燈不動',
+ tips:['手機固定不動、轉模型最穩：轉盤、懶人盤，或把模型放在一張紙上用手轉紙都可以','手持繞著模型走也行：保持同樣高度與距離，讓殘影和距離條對齊再拍','拍第一張後畫面會留下半透明殘影，之後每張都對齊它','自動：每隔幾秒拍一張，你只要轉 15°（24 張）或 10°（36 張）；手動：轉一次按一次','要去背就鋪綠色或單色背景紙，整圈都要在背景範圍內'],
+ why:'環繞攝影最重要的是每張一致：距離、高度、亮度都不變，所以手機固定、曝光鎖定。',
+ check:{h:[.55,.85],cx:[.42,.58]}}
+];
+const EXT={
+ front:{bg:'淺灰 L 形無縫紙',bgc:'#c9cdd2',ang:[-5,8],at:'平視～微仰 0–8°',hgt:'胸口高度',fh:[.6,.85],sub:1},
+ hero:{bg:'灰色漸層或深灰',bgc:'#7d838b',ang:[8,25],at:'仰拍 8–25°',hgt:'腰部高度往上拍',fh:[.55,.85],sub:1},
+ bust:{bg:'深灰或黑，臉部更突出',bgc:'#3a3d42',ang:[-5,10],at:'平視 0–10°',hgt:'臉部高度',fh:[.75,.95],sub:.55},
+ part:{bg:'灰或黑紙，凸顯刻線',bgc:'#5a5e64',ang:[-45,-15],at:'斜上方俯 15–45°',hgt:'零件斜上方',dist:'2–14 cm'},
+ flat:{bg:'白紙或切割墊（有格線好對齊）',bgc:'#f2f2ef',ang:[-90,-85],at:'正上方俯 90°',hgt:'桌面正上方',dist:'30–50 cm'},
+ back:{bg:'淺灰 L 形無縫紙',bgc:'#c9cdd2',ang:[-5,10],at:'平視～微仰 0–10°',hgt:'背包高度',fh:[.6,.85],sub:1},
+ side:{bg:'淺灰 L 形無縫紙',bgc:'#c9cdd2',ang:[-5,5],at:'平視 0°',hgt:'腰部高度',fh:[.6,.85],sub:1},
+ high:{bg:'地台＋淺灰背景',bgc:'#b9bdc2',ang:[-45,-25],at:'俯 25–45°',hgt:'高於頭頂',fh:[.5,.8],sub:1},
+ weapon:{bg:'深灰漸層',bgc:'#6a6f76',ang:[0,15],at:'微仰 0–15°',hgt:'腰部高度',dist:'15–25 cm'},
+ rim:{bg:'黑紙或黑絨布',bgc:'#111111',ang:[-5,10],at:'平視 0–10°',hgt:'胸口高度',fh:[.55,.85],sub:1},
+ orbit:{bg:'綠色紙（方便去背）',bgc:'#3fae4a',ang:[-5,10],at:'平視～微仰 0–10°',hgt:'腰部到胸口，固定不動',fh:[.55,.85],sub:1}};
+M.forEach(m=>Object.assign(m,EXT[m.id]));
+const SC=[{n:'SD',h:8},{n:'HG/RG',h:13},{n:'MG',h:18},{n:'PG',h:30}];
+const T1=Math.tan(35*Math.PI/180); // 1× 長邊半視角（估計）
+const r5=v=>Math.max(1,Math.round(v/5)*5)||1, r1=v=>Math.max(1,Math.round(v));
+const L=[
+ {id:'bright',name:'明亮型錄',dot:'#f5f5f0',ev:'+0.3 ～ +0.7',bg:'#ffffff',bgn:'白色無縫紙',
+  mood:'乾淨明亮、陰影很淡，適合完成品記錄與型錄照',
+  setup:['兩盞燈放模型左右前方 45°，燈前都貼描圖紙柔光','第三盞燈或白紙放上方往下補，消除頭頂陰影','白背景離模型遠一點，背景燈打亮讓它變純白','攝影風格維持標準，白色裝甲不要過曝'],
+  lights:[{a:-45,t:'key'},{a:45,t:'key'},{a:180,t:'bgl'}],mean:[150,245],clip:12},
+ {id:'window',name:'窗邊自然光',dot:'#cfe3f5',ev:'0 ～ +0.3',bg:'#e6e8eb',bgn:'淺灰或白紙',
+  mood:'柔和、有自然明暗過渡，不用任何燈具',
+  setup:['白天把模型放窗邊，窗戶在模型側面（左或右）','避開直射陽光，直射時窗戶貼一層描圖紙或白窗簾','另一側放白紙或保麗龍板反光，讓暗面不要全黑','關掉室內燈，避免黃光與窗光混色'],
+  lights:[{a:-90,t:'win'},{a:90,t:'refl'}],mean:[100,215],clip:5},
+ {id:'side',name:'側光刻線',dot:'#ffd27a',ev:'−0.3',bg:'#9aa0a7',bgn:'中灰紙',
+  mood:'明暗對比強，刻線、裝甲分割與凹凸最明顯',
+  setup:['一盞燈放模型正側面 90°，高度和模型胸口差不多','不貼柔光或只貼一層，讓刻線產生小陰影','另一側很淡地補光（遠處白紙），保留暗面細節','轉動模型找刻線陰影最清楚的角度'],
+  lights:[{a:-90,t:'hard'},{a:70,t:'refl',far:true}],sd:42,clip:4},
+ {id:'low',name:'暗調戲劇',dot:'#3a3d42',ev:'−0.7 ～ −1.0',bg:'#111111',bgn:'黑紙或黑絨布',
+  mood:'大部分是暗部，只有一道光，氣氛沉重有張力',
+  setup:['只用一盞燈，放左前方 45°、比模型頭部高','燈前加紙筒或黑卡做成「束光」，只照到模型','另一側不補光，甚至放黑卡吸光','長按亮部鎖定 AE/AF，曝光往下拖到 −0.7 以下'],
+  lights:[{a:-45,t:'snoot'},{a:65,t:'flag'}],mean:[30,95],clip:3,dark:true},
+ {id:'gel',name:'冷暖情境',dot:'#ff8a3d',ev:'−0.3',bg:'#2b2f36',bgn:'深灰或黑',
+  mood:'一邊暖橘、一邊冷藍，像夕陽或戰場的電影感',
+  setup:['主燈放模型後側方 135°，燈前貼橘色玻璃紙（暖）','另一側前方放一盞，貼藍色玻璃紙（冷），亮度較弱','背景深色，讓兩種顏色更明顯','iPhone 會想修正顏色，拍完可在照片 App 調回暖色調'],
+  lights:[{a:-135,t:'warm'},{a:60,t:'cool'}],mean:[45,130],clip:4,gel:true}];
+function lightSVG(l){
+  const cx=150,cy=100,R=70,P=a=>[cx+R*Math.sin(a*Math.PI/180),cy+R*Math.cos(a*Math.PI/180)];
+  const col={key:'#ffd60a',hard:'#ffd60a',snoot:'#ffd60a',warm:'#ff8a3d',cool:'#5aa9ff',bgl:'#ffd60a'};
+  let g=`<rect x="20" y="8" width="260" height="26" rx="4" fill="${l.bg}" stroke="#555"/><text x="150" y="25" text-anchor="middle" font-size="11" fill="${l.id==='bright'||l.id==='window'?'#333':'#ccc'}">背景・${l.bgn}</text>`;
+  g+=`<circle cx="${cx}" cy="${cy}" r="12" fill="#eef0f4" stroke="#888"/><text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="10" fill="#333">模型</text>`;
+  g+=`<rect x="${cx-14}" y="${cy+R+8}" width="28" height="18" rx="4" fill="#555"/><circle cx="${cx}" cy="${cy+R+17}" r="5" fill="#222" stroke="#aaa"/><text x="${cx+22}" y="${cy+R+21}" font-size="11" fill="#aaa">手機</text>`;
+  for(const o of l.lights){
+    const [x,y]=o.t==='bgl'?[cx,48]:P(o.a*(o.far?1:1));
+    if(o.t==='win'){g+=`<rect x="${x-8}" y="${y-38}" width="10" height="76" fill="#cfe3f5" stroke="#8fb3d6"/><text x="${x+6}" y="${y+52}" font-size="11" fill="#9cc">窗戶</text>`;continue}
+    if(o.t==='refl'){const xx=o.far?x+10:x;g+=`<rect x="${xx-3}" y="${y-22}" width="6" height="44" fill="#fff"/><text x="${xx-8}" y="${y+36}" font-size="11" fill="#ccc">白紙反光</text>`;continue}
+    if(o.t==='flag'){g+=`<rect x="${x-3}" y="${y-22}" width="6" height="44" fill="#000" stroke="#666"/><text x="${x-10}" y="${y+36}" font-size="11" fill="#ccc">黑卡</text>`;continue}
+    const c=col[o.t];g+=`<line x1="${x}" y1="${y}" x2="${cx+(x-cx)*.3}" y2="${cy+(y-cy)*.3}" stroke="${c}" stroke-width="2" stroke-dasharray="4 4"/><circle cx="${x}" cy="${y}" r="9" fill="${c}"/>`;
+    const lab={key:'柔光',hard:'主燈',snoot:'束光燈',warm:'暖光',cool:'冷光',bgl:'背景燈'}[o.t];
+    g+=`<text x="${x+(x<cx?-12:12)}" y="${y+4}" font-size="11" fill="${c}" text-anchor="${x<cx?'end':'start'}">${lab}</text>`;
+  }
+  return `<svg class="lsvg" viewBox="0 0 300 200" role="img" aria-label="${l.name}燈位俯視圖">${g}</svg>`;
+}
+const $=id=>document.getElementById(id);
+const st={m:0,lt:0,sc:1,k:1,vfrac:.85,grid:true,stream:null,devs:[],di:0,tilt:null,beta:null,still:false,res:null};
+const ORB={n:24,auto:true,iv:3,frames:[],timer:null,key:null,cut:false,tol:40,bgm:'white',idx:0,play:null,cache:[],saved:null};
+try{const s=JSON.parse(localStorage.getItem('mcam')||'{}');if(s.m!=null)st.m=s.m;if(s.grid!=null)st.grid=s.grid;if(s.sc!=null)st.sc=s.sc;if(s.lt!=null)st.lt=s.lt}catch(e){}
+const save=()=>{try{localStorage.setItem('mcam',JSON.stringify({m:st.m,grid:st.grid,sc:st.sc,lt:st.lt}))}catch(e){}};
+
+$('lts').innerHTML=L.map((l,i)=>`<button data-i="${i}" aria-pressed="false"><i style="background:${l.dot}"></i>${l.name}</button>`).join('');
+$('lts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.lt=+b.dataset.i;save();renderMode();openPrep();if(st.still&&st.res){show(advise(st.res))}});
+$('modes').innerHTML=M.map((m,i)=>`<button data-i="${i}" aria-pressed="false">${m.name}</button>`).join('');
+function tgtRange(m,k,vfrac){ if(!m.fh)return null;const H=SC[st.sc].h*m.sub,t=2*T1/k*vfrac;return[H/(t*m.fh[1]),H/(t*m.fh[0])]}
+function distTxt(m){if(m.dist)return m.dist;const k=m.lens==='2×'?2:1;const r=tgtRange(m,k,st.vfrac);return `${r5(r[0])}–${r5(r[1])} cm`}
+function renderMode(){
+  const m=M[st.m],lt=L[st.lt];
+  document.querySelectorAll('#lts button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===st.lt));
+  document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===st.m));
+  document.querySelector(`#modes button[data-i="${st.m}"]`).scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});
+  $('kv').innerHTML=[['鏡頭',m.lens],['模式',m.mode],['光圈',m.ap],['曝光',m.id==='rim'||m.id==='orbit'?m.ev:lt.ev],['距離'+(m.fh?`（${m.lens}）`:''),distTxt(m)],['對焦',m.focus],['角度',m.at],['手機高度',m.hgt],['背景',m.bg],['光調',lt.name]].map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('')+`<div id="scBtn" role="button" tabindex="0">模型尺寸<b class="sc">${SC[st.sc].n} ▾</b></div>`;
+  $('more').innerHTML=`<h4>光調：${lt.name}</h4><div style="color:var(--dim)">燈位圖與佈置步驟請按左上角「佈置・光調」</div><h4>這個構圖的燈光重點</h4><div>${m.light}</div><h4>構圖要點</h4><ul>${m.tips.map(t=>`<li>${t}</li>`).join('')}</ul><h4>關於光圈</h4><div style="color:var(--dim)">${m.why}</div><h4>在 iPhone 相機 App 怎麼做</h4><ul><li>長按${m.focus.replace('點','')}出現「AE/AF 鎖定」</li><li>上下拖太陽圖示到 ${m.id==='rim'||m.id==='orbit'?m.ev:lt.ev}</li>${m.lens==='微距'?'<li>設定 › 相機 › 開啟「微距控制」</li>':''}<li>按快門前檢查白色部件沒有發白</li></ul>`;
+  $('grid').setAttribute('aria-pressed',st.grid);
+  $('orbCtl').style.display=m.id==='orbit'?'flex':'none';
+  if(m.id!=='orbit'&&ORB.timer){clearInterval(ORB.timer);ORB.timer=null}
+  orbUI();
+}
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.m=+b.dataset.i;save();renderMode()});
+$('card').addEventListener('click',e=>{if(e.target.closest('#orbCtl'))return;if(e.target.closest('#scBtn')){st.sc=(st.sc+1)%SC.length;save();renderMode();return}const o=$('more').classList.toggle('on');$('moreHint').textContent=o?'收起 ▴':'點這裡看燈光、構圖要點 ▾'});
+$('grid').onclick=()=>{st.grid=!st.grid;save();renderMode()};
+renderMode();
+
+/* ---- 拍攝前背景佈置 ---- */
+const PREP=[
+ ['背景紙鋪成 L 形無縫','厚紙或西卡紙底部墊在模型下、後面靠牆或書擋彎成弧形，看不到桌緣與牆角；寬度約模型 3 倍'],
+ ['模型離背景 15–20 cm','背景比較虛、不會有模型影子打在背景上'],
+ ['清掉畫面內雜物','工具、零件盒、線材、水杯移出畫面，背景紙沒有皺褶或髒點'],
+ ['燈光就位',''],
+ ['模型清潔','吹球或軟毛刷清灰塵、毛屑，擦掉指紋'],
+ ['模型站穩','支架、地台藏在模型後方，姿勢確認後再拍'],
+ ['手機固定','腳架或手機夾，搭配 3 秒計時避免手震']];
+const WHY={front:'白色機體不會和背景混在一起，陰影柔和',back:'看得清背包輪廓',side:'側面輪廓最清楚',hero:'有層次感，機體更立體',bust:'暗背景讓臉部與感測器跳出來',part:'深色背景讓刻線與細節更明顯',flat:'乾淨好對齊，零件顏色最準',high:'地台與情景一起入鏡',weapon:'前景武器與背景分得開',rim:'背景越黑，輪廓光越明顯',orbit:'要去背時選模型身上沒有的顏色，整圈都要在背景範圍內'};
+let prepDone=[];
+function openPrep(){
+  const m=M[st.m];$('prepFor').textContent=`目前構圖：${m.name}`;$('prepSw').style.background=m.bgc;$('prepBg').textContent='背景建議：'+m.bg;const lt0=L[st.lt];$('prepWhy').textContent=(WHY[m.id]||'')+`。目前光調「${lt0.name}」建議用${lt0.bgn}`;
+  const lt=L[st.lt];$('prepList').innerHTML=PREP.map(([t,d],i)=>[t,t==='燈光就位'?`${lt.name}：${lt.setup[0]}；${lt.setup[1]}`:d]).map(([t,d],i)=>`<label><input type="checkbox" data-i="${i}" ${prepDone.includes(i)?'checked':''}><div><b>${t}</b><span>${d}</span></div></label>`).join('');
+  $('ltBox').innerHTML=`<p>${lt.mood}・曝光 ${lt.ev}</p>${lightSVG(lt)}<ul>${lt.setup.map(t=>`<li>${t}</li>`).join('')}</ul>`;
+  $('prep').style.display='flex';
+}
+function closePrep(){$('prep').style.display='none'}
+$('prepList').addEventListener('change',e=>{const i=+e.target.dataset.i;prepDone=e.target.checked?[...new Set([...prepDone,i])]:prepDone.filter(x=>x!==i);});
+$('prepGo').onclick=closePrep;
+$('prepBtn').onclick=()=>openPrep();$('gatePrep').onclick=()=>openPrep();
+
+/* ---- 疊圖 ---- */
+const ov=$('ov'),oc=ov.getContext('2d');
+function sizeOv(){const r=ov.getBoundingClientRect(),d=devicePixelRatio||1;ov.width=r.width*d;ov.height=r.height*d;oc.setTransform(d,0,0,d,0,0)}
+new ResizeObserver(sizeOv).observe($('stage'));
+function line(x1,y1,x2,y2){oc.beginPath();oc.moveTo(x1,y1);oc.lineTo(x2,y2);oc.stroke()}
+function draw(){
+  const W=ov.clientWidth,H=ov.clientHeight;oc.clearRect(0,0,W,H);
+  const m=M[st.m],Y='#ffd60a';
+  if(m.id==='orbit'&&ORB.frames.length&&!st.still){oc.globalAlpha=.3;oc.drawImage(ORB.frames[0],0,0,W,H);oc.globalAlpha=1}
+  if(st.grid){
+    oc.strokeStyle='rgba(255,255,255,.4)';oc.lineWidth=1;oc.setLineDash([]);
+    if(m.id==='flat'){for(let i=1;i<4;i++){line(W*i/4,0,W*i/4,H);line(0,H*i/4,W,H*i/4)}}
+    else{line(W/3,0,W/3,H);line(2*W/3,0,2*W/3,H);line(0,H/3,W,H/3);line(0,2*H/3,W,2*H/3)}
+    oc.strokeStyle=Y;oc.lineWidth=2;oc.setLineDash([7,7]);
+    if(m.id==='front'){line(W/2,0,W/2,H);oc.strokeRect(W*.2,H*.07,W*.6,H*.86)}
+    if(m.id==='hero'){line(W*.1,H*.92,W*.9,H*.08);dot(2*W/3,H/3)}
+    if(m.id==='bust'){dot(2*W/3,H/3);line(0,H*.95,W,H*.95);label('裁在腰部，避開關節',12,H*.95-8)}
+    if(m.id==='part'){oc.beginPath();oc.arc(2*W/3,H/3,Math.min(W,H)*.28,0,7);oc.stroke();dot(2*W/3,H/3)}
+    if(m.id==='flat'){oc.strokeRect(W*.08,H*.08,W*.84,H*.84)}
+    if(m.id==='back'){line(W/2,0,W/2,H);oc.strokeRect(W*.2,H*.07,W*.6,H*.86);dot(W/2,H*.38);label('背包放這裡',W/2+14,H*.38+4)}
+    if(m.id==='side'){dot(W/3,H/3);line(W*.42,H/2,W*.9,H/2);oc.setLineDash([]);line(W*.9,H/2,W*.84,H/2-8);line(W*.9,H/2,W*.84,H/2+8);oc.setLineDash([7,7]);label('朝向留空間',W*.5,H/2-10)}
+    if(m.id==='high'){oc.beginPath();oc.moveTo(W*.25,H*.6);oc.lineTo(W*.75,H*.6);oc.lineTo(W*.95,H*.9);oc.lineTo(W*.05,H*.9);oc.closePath();oc.stroke();dot(W/2,H/3);label('地台／情景',W*.38,H*.86)}
+    if(m.id==='weapon'){line(W*.05,H*.95,2*W/3,H/3);oc.beginPath();oc.arc(W*.22,H*.75,Math.min(W,H)*.14,0,7);oc.stroke();dot(2*W/3,H/3);label('武器前端',W*.12,H*.75-Math.min(W,H)*.16)}
+    if(m.id==='orbit'){line(W/2,0,W/2,H);oc.strokeRect(W*.22,H*.08,W*.56,H*.84);label('轉盤中心對準中線',W/2+8,H*.94)}
+    if(m.id==='rim'){oc.strokeRect(W*.22,H*.08,W*.56,H*.84);label('背景黑、燈在後方',W*.24,H*.08-8)}
+    oc.setLineDash([]);
+  }
+  // 水平
+  if(st.tilt!=null){
+    const flat=m.id==='flat';const cx=W/2,cy=H/2;
+    if(flat){const bx=Math.max(-40,Math.min(40,st.tilt*3)),by=Math.max(-40,Math.min(40,(st.beta||0)*3));
+      oc.lineWidth=2;oc.strokeStyle='#fff';line(cx-14,cy,cx+14,cy);line(cx,cy-14,cx,cy+14);
+      const ok=Math.abs(st.tilt)<3&&Math.abs(st.beta||0)<3;oc.strokeStyle=ok?'#30d158':Y;line(cx+bx-12,cy+by,cx+bx+12,cy+by);line(cx+bx,cy+by-12,cx+bx,cy+by+12)}
+    else{const a=-st.tilt*Math.PI/180,ok=Math.abs(st.tilt)<1.5;oc.strokeStyle=ok?'#30d158':'rgba(255,214,10,.9)';oc.lineWidth=2;
+      line(cx-60*Math.cos(a),cy-60*Math.sin(a),cx-20*Math.cos(a),cy-20*Math.sin(a));line(cx+20*Math.cos(a),cy+20*Math.sin(a),cx+60*Math.cos(a),cy+60*Math.sin(a))}
+  }
+  // 偵測到的主體
+  const r=st.res;
+  if(r&&r.box){oc.strokeStyle='rgba(48,209,88,.9)';oc.lineWidth=1.5;oc.setLineDash([3,4]);
+    const[a,b,c,d]=r.box;oc.strokeRect(a*W,b*H,(c-a)*W,(d-b)*H);oc.setLineDash([])}
+  function dot(x,y){oc.setLineDash([]);oc.beginPath();oc.arc(x,y,9,0,7);oc.stroke();oc.setLineDash([7,7])}
+  function label(t,x,y){oc.font='600 13px -apple-system,sans-serif';oc.fillStyle=Y;oc.fillText(t,x,y)}
+}
+
+/* ---- 分析 ---- */
+const ac=document.createElement('canvas'),ax=ac.getContext('2d',{willReadFrequently:true});
+function frameSource(){if(st.still)return $('still');return $('vid')}
+function analyze(){
+  const src=frameSource(),vw=src.videoWidth||src.naturalWidth,vh=src.videoHeight||src.naturalHeight;if(!vw||!vh)return null;
+  const W=ov.clientWidth||360,H=ov.clientHeight||640,sa=W/H,va=vw/vh;let sx=0,sy=0,sw=vw,sh=vh;
+  if(va>sa){sw=vh*sa;sx=(vw-sw)/2}else{sh=vw/sa;sy=(vh-sh)/2}
+  st.vfrac=sh/vh;
+  const aw=180,ah=Math.max(1,Math.round(aw/sa));ac.width=aw;ac.height=ah;ax.drawImage(src,sx,sy,sw,sh,0,0,aw,ah);
+  const d=ax.getImageData(0,0,aw,ah).data,n=aw*ah;let sum=0,hi=0,lo=0,R=0,B=0;
+  for(let i=0;i<d.length;i+=4){const l=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];sum+=l;if(l>248)hi++;if(l<12)lo++;R+=d[i];B+=d[i+2]}
+  let sq=0;for(let i=0;i<d.length;i+=16){const l=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];sq+=l*l}const lsd=Math.sqrt(Math.max(0,sq/(n/4)-(sum/n)**2));
+  const bw=Math.max(2,Math.round(Math.min(aw,ah)*.06));let br=0,bg=0,bb=0,bn=0;const bl=[];
+  for(let y=0;y<ah;y++)for(let x=0;x<aw;x++){if(y<bw||y>=ah-bw||x<bw||x>=aw-bw){const i=(y*aw+x)*4;br+=d[i];bg+=d[i+1];bb+=d[i+2];bn++;bl.push(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])}}
+  br/=bn;bg/=bn;bb/=bn;const bm=bl.reduce((a,b)=>a+b,0)/bl.length,bsd=Math.sqrt(bl.reduce((a,b)=>a+(b-bm)**2,0)/bl.length);
+  const xs=new Float64Array(aw),ys=new Float64Array(ah);let m=0,cx=0,cy=0;
+  for(let y=0;y<ah;y++)for(let x=0;x<aw;x++){const i=(y*aw+x)*4;if(Math.abs(d[i]-br)+Math.abs(d[i+1]-bg)+Math.abs(d[i+2]-bb)>50){xs[x]++;ys[y]++;m++;cx+=x;cy+=y}}
+  const q=(a,t)=>{let s=0;for(let i=0;i<a.length;i++){s+=a[i];if(s>=t)return i}return a.length-1};
+  const frac=m/n,clean=bsd<38&&frac<.85&&m>n*.01;let box=null;
+  if(clean){box=[q(xs,m*.03)/aw,q(ys,m*.03)/ah,(q(xs,m*.97)+1)/aw,(q(ys,m*.97)+1)/ah];cx=cx/m/aw;cy=cy/m/ah}
+  return{sd:lsd,bgm:bm,mean:sum/n,hi:hi/n*100,lo:lo/n*100,rb:R/Math.max(1,B),clean,box,cx,cy,frac};
+}
+function advise(r){
+  const m=M[st.m],c=m.check,out=[];const fix=(t,s)=>out.push({t,s});
+  if(!r)return[{t:'等待畫面',s:''}];
+  const lt=L[st.lt];
+  if(c.dark){if(r.mean>90)fix('背景不夠暗','換黑紙背景，曝光往下拖到 −1.0');}
+  else if(r.hi>lt.clip)fix(`亮部過曝 ${r.hi.toFixed(0)}%`,lt.id==='bright'?'柔光再加一層，或燈拉遠':'曝光 −0.5 或燈拉遠');
+  else if(lt.mean&&r.mean<lt.mean[0])fix(`${lt.name}：太暗`,lt.dark?'束光燈靠近一點，或曝光往上一點':lt.id==='window'?'模型靠近窗戶，或加白紙反光':'加燈或曝光往上拖');
+  else if(lt.mean&&r.mean>lt.mean[1])fix(`${lt.name}：太亮`,lt.dark?'背景換黑、曝光往下拖到 −1.0':'曝光往下拖一點');
+  else if(lt.sd&&r.sd<lt.sd)fix('對比不夠','主燈移到正側面 90°，拿掉一層柔光');
+  if(lt.dark&&r.bgm>70)fix('背景不夠暗','換黑紙，或讓燈只照到模型');
+  if(!r.clean)fix('背景太雜','鋪素色厚紙彎成 L 形無縫背景');
+  if(c.flat&&st.tilt!=null&&(Math.abs(st.tilt)>3||Math.abs(st.beta||0)>3))fix('手機沒有放平','讓兩個十字重疊');
+  if(!c.flat&&st.tilt!=null&&Math.abs(st.tilt)>2)fix(`手機傾斜 ${Math.abs(st.tilt).toFixed(0)}°`,'對齊水平線');
+  if(r.box){
+    const[x0,y0,x1,y1]=r.box,h=y1-y0,w=x1-x0,area=w*h,edge=x0<.02||y0<.02||x1>.98||y1>.98;
+    const dd=st.dist;
+    if(dd&&dd.cur){if(dd.cur>dd.rng[1])fix('距離太遠',`往前靠約 ${r1(dd.cur-dd.rng[1])} cm`);else if(dd.cur<dd.rng[0])fix('距離太近',`往後退約 ${r1(dd.rng[0]-dd.cur)} cm`);}
+    if(c.h&&edge&&h<=c.h[1])fix('機體被切到','移動手機，讓機體完整入鏡');
+    if(c.sym&&(r.cx<c.cx[0]||r.cx>c.cx[1]))fix('沒有置中',r.cx<.5?'手機往左移':'手機往右移');
+    if(c.third){const dx=Math.min(Math.abs(r.cx-1/3),Math.abs(r.cx-2/3));if(dx>.1)fix('移到三分線',r.cx<.5?'機體往左三分線放':'機體往右三分線放');
+      if(y0>.25)fix('頭頂空太多','鏡頭往下壓或靠近')}
+    if(c.bust){if(h<.7)fix('還不夠近','靠近到腰部以上填滿畫面');if(y0>.25)fix('頭部太低','把頭部放到上方三分線');if(y0<.02)fix('頭頂被切','往上留一點空間')}
+    if(c.fill&&area<c.fill)fix('主體太小',m.id==='part'?'再靠近，或切到微距':m.id==='weapon'?'再靠近，讓武器伸向鏡頭':'零件排滿到框線附近');
+  }
+  const pt=pitch(),mm=M[st.m];
+  if(pt!=null&&!c.flat){if(pt<mm.ang[0])fix('角度太俯',`鏡頭往上仰約 ${r1(mm.ang[0]-pt)}°・${mm.hgt}`);else if(pt>mm.ang[1])fix('角度太仰',`鏡頭往下壓約 ${r1(pt-mm.ang[1])}°・${mm.hgt}`);}
+  if(!L[st.lt].gel){if(r.rb>1.25)fix('色調偏黃','換白光燈，或事後色溫往藍');else if(r.rb<.82)fix('色調偏藍','色溫往暖一點');}
+  return out;
+}
+function pitch(){return st.beta==null?null:st.beta-90}
+function calcDist(r){
+  const m=M[st.m];st.dist=null;if(!r||!r.box)return;
+  const h=r.box[3]-r.box[1];
+  if(m.fh){const rng=tgtRange(m,st.k,st.vfrac);const H=SC[st.sc].h*m.sub;const cur=H/(2*T1/st.k*st.vfrac*h);st.dist={cur,rng,abs:true}}
+  else{const area=(r.box[2]-r.box[0])*h,need=m.check.fill;st.dist={ratio:Math.sqrt(need/Math.max(area,.001))}}
+}
+function pos(v,lo,hi){return Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100))}
+function gauges(){
+  const m=M[st.m],d=st.dist,L=Math.log;
+  const dz=$('dZone'),dm=$('dMk'),dt=$('dTxt');
+  if(d&&d.abs){const mid=(d.rng[0]+d.rng[1])/2,f=v=>pos(L(v/mid),-L(2.5),L(2.5));
+    dz.style.left=f(d.rng[0])+'%';dz.style.width=(f(d.rng[1])-f(d.rng[0]))+'%';dm.style.display='';dm.style.left=f(d.cur)+'%';
+    const ok=d.cur>=d.rng[0]&&d.cur<=d.rng[1];dm.className=ok?'ok':'';
+    dt.textContent=`約 ${r1(d.cur)} cm・目標 ${r1(d.rng[0])}–${r1(d.rng[1])} cm（預覽鏡頭）`}
+  else if(d&&d.ratio){dz.style.left='35%';dz.style.width='30%';const v=pos(L(d.ratio),-L(3),L(3))/1;dm.style.display='';dm.style.left=v+'%';const ok=d.ratio<=1;dm.className=ok?'ok':'';
+    dt.textContent=ok?`填滿度足夠・${m.dist}`:`再靠近一些・目標 ${m.dist}`}
+  else{dz.style.width='0';dm.style.display='none';dt.textContent=st.res&&!st.res.clean?'背景太雜，抓不到主體':'等待主體'}
+  const pt=pitch(),az=$('aZone'),am=$('aMk'),at=$('aTxt');
+  az.style.left=pos(m.ang[0],-90,40)+'%';az.style.width=(pos(m.ang[1],-90,40)-pos(m.ang[0],-90,40))+'%';
+  if(pt==null||st.still){am.style.display='none';at.textContent=st.still?`目標 ${m.at}`:`需要動作感測・目標 ${m.at}`}
+  else{am.style.display='';am.style.left=pos(pt,-90,40)+'%';const ok=pt>=m.ang[0]-1&&pt<=m.ang[1]+1;am.className=ok?'ok':'';
+    at.textContent=`${pt<0?'俯':'仰'} ${r1(Math.abs(pt))}°・目標 ${m.at}`}
+}
+function show(list){
+  const h1=$('hint'),h2=$('hint2');
+  if(M[st.m].id==='orbit'){const k=ORB.frames.length,step=360/ORB.n;const p={t:k?`第 ${k}/${ORB.n} 張`:`360 環繞・${ORB.n} 張`,s:ORB.timer?`拍完後轉 ${step}°`:k?(ORB.auto?'按快門繼續自動拍':`轉 ${step}° 再按快門`):'對齊後按快門開始'};list=list.slice(0,1);list.push(p);if(list.length===1)list.unshift({t:'構圖 OK',s:'保持不動'});}
+  if(!list.length){h1.className='pill ok';h1.querySelector('span').innerHTML=`構圖 OK，可以拍了 <small>${M[st.m].lens}・曝光 ${M[st.m].ev}</small>`;h2.style.display='none';return}
+  h1.className='pill';h1.querySelector('span').innerHTML=`${list[0].t} <small>${list[0].s}</small>`;
+  if(list[1]){h2.style.display='';h2.className='pill';h2.querySelector('span').innerHTML=`${list[1].t} <small>${list[1].s}</small>`}else h2.style.display='none';
+}
+let last=0;
+function loop(t){
+  if(t-last>450){last=t;try{st.res=analyze();calcDist(st.res);show(advise(st.res))}catch(e){}}
+  draw();gauges();
+  if(st.stream&&!st.still)requestAnimationFrame(loop);
+}
+
+/* ---- 相機 ---- */
+async function startCam(){
+  $('gateMsg').textContent='';
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){try{await DeviceOrientationEvent.requestPermission()}catch(e){}}
+    await openStream();
+    try{const all=await navigator.mediaDevices.enumerateDevices();st.devs=all.filter(d=>d.kind==='videoinput'&&!/front|前/i.test(d.label))}catch(e){}
+    $('gate').style.display='none';st.still=false;$('still').style.display='none';$('vid').style.display='';
+    requestAnimationFrame(loop);
+  }catch(e){
+    $('gateMsg').textContent='無法開啟相機。請確認網址是 https，並在 設定 › Safari › 相機 允許；在 Claude 裡預覽時相機會被擋，請改用照片分析。';
+  }
+}
+async function openStream(deviceId){
+  if(st.stream)st.stream.getTracks().forEach(t=>t.stop());
+  const v={width:{ideal:3840},height:{ideal:2160}};
+  if(deviceId)v.deviceId={exact:deviceId};else v.facingMode={ideal:'environment'};
+  st.stream=await navigator.mediaDevices.getUserMedia({video:v,audio:false});
+  const vid=$('vid');vid.srcObject=st.stream;await vid.play();
+  const lab=st.stream.getVideoTracks()[0].label||'';
+  const uw=/ultra|超廣/i.test(lab),te=/tele|長焦/i.test(lab);st.k=uw?.5:te?3:1;$('lens').textContent=uw?'0.5×':te?'長焦':'1×';
+}
+$('start').onclick=startCam;
+$('lens').onclick=async()=>{
+  if(st.devs.length<2){$('lens').textContent='僅1顆';setTimeout(()=>$('lens').textContent='1×',1200);return}
+  st.di=(st.di+1)%st.devs.length;try{await openStream(st.devs[st.di].deviceId)}catch(e){}
+};
+window.addEventListener('deviceorientation',e=>{
+  if(e.gamma==null)return;st.tilt=e.gamma;st.beta=e.beta;
+  const l=$('lvl');l.style.display='block';const flat=M[st.m].id==='flat';
+  const v=flat?Math.max(Math.abs(e.gamma),Math.abs(e.beta)):Math.abs(e.gamma);
+  l.textContent=(flat?'平 ':'斜 ')+v.toFixed(0)+'°';l.className='lvl'+(v<(flat?3:1.5)?' ok':'');
+});
+
+/* ---- 照片分析（無相機時） ---- */
+$('pick').addEventListener('change',e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);const im=$('still');
+  im.onload=()=>{st.still=true;$('gate').style.display='none';im.style.display='block';$('vid').style.display='none';
+    setTimeout(()=>{st.res=analyze();calcDist(st.res);show(advise(st.res));draw();gauges()},60)};
+  im.src=u;e.target.value='';
+});
+$('modes').addEventListener('click',()=>{if(st.still){st.res=analyze();calcDist(st.res);show(advise(st.res));draw();gauges()}});
+$('grid').addEventListener('click',()=>{if(st.still)draw()});
+
+/* ---- 去背 ---- */
+function bgKey(c){
+  const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data,b=Math.max(2,Math.round(Math.min(w,h)*.03));
+  const R=[],G=[],B=[];
+  for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){if(y<b||y>=h-b||x<b||x>=w-b){const i=(y*w+x)*4;R.push(d[i]);G.push(d[i+1]);B.push(d[i+2])}}
+  const med=a=>{a.sort((p,q)=>p-q);return a[a.length>>1]};const r=med(R),g=med(G),bb=med(B);
+  const Cb=-.169*r-.331*g+.5*bb,Cr=.5*r-.419*g-.081*bb;
+  return{Y:.299*r+.587*g+.114*bb,Cb,Cr,lw:Math.hypot(Cb,Cr)>22?.35:1,green:g>r+15&&g>bb+15,blue:bb>r+15&&bb>g+5};
+}
+function cutout(src,key,tol,bgm){
+  const w=src.width,h=src.height,n=w*h,d=src.getContext('2d').getImageData(0,0,w,h).data;
+  const dist=new Float32Array(n);
+  for(let p=0,i=0;p<n;p++,i+=4){const r=d[i],g=d[i+1],b=d[i+2];const Y=.299*r+.587*g+.114*b,Cb=-.169*r-.331*g+.5*b,Cr=.5*r-.419*g-.081*b;
+    dist[p]=Math.sqrt(4*(Cb-key.Cb)**2+4*(Cr-key.Cr)**2+(key.lw*(Y-key.Y))**2)}
+  const bg=new Uint8Array(n),stk=new Int32Array(n);let sp=0;
+  const push=p=>{if(!bg[p]&&dist[p]<tol){bg[p]=1;stk[sp++]=p}};
+  for(let x=0;x<w;x++){push(x);push((h-1)*w+x)}for(let y=0;y<h;y++){push(y*w);push(y*w+w-1)}
+  while(sp){const p=stk[--sp],x=p%w;if(x>0)push(p-1);if(x<w-1)push(p+1);if(p>=w)push(p-w);if(p<n-w)push(p+w)}
+  for(let p=0;p<n;p++)if(!bg[p]&&dist[p]<tol*.5)bg[p]=1;
+  const out=document.createElement('canvas');out.width=w;out.height=h;const ox=out.getContext('2d'),oi=ox.createImageData(w,h),o=oi.data;
+  for(let p=0,i=0;p<n;p++,i+=4){
+    let a=0,r=d[i],g=d[i+1],b=d[i+2];
+    if(!bg[p]){a=255;const x=p%w;
+      if((x>0&&bg[p-1])||(x<w-1&&bg[p+1])||(p>=w&&bg[p-w])||(p<n-w&&bg[p+w])){a=Math.round(255*Math.min(1,Math.max(.25,(dist[p]-tol)/(tol*.8)+.5)));
+        if(key.green&&g>Math.max(r,b))g=Math.max(r,b);if(key.blue&&b>Math.max(r,g))b=Math.max(r,g)}}
+    o[i]=r;o[i+1]=g;o[i+2]=b;o[i+3]=a}
+  ox.putImageData(oi,0,0);
+  if(bgm==='none')return out;
+  const f=document.createElement('canvas');f.width=w;f.height=h;const fx=f.getContext('2d');
+  fx.fillStyle=bgm==='black'?'#000':bgm==='gray'?'#e4e6e9':'#fff';fx.fillRect(0,0,w,h);fx.drawImage(out,0,0);return f;
+}
+function toBlob(c,type,q){return new Promise(r=>c.toBlob(r,type,q))}
+async function shareFiles(files,msgEl){
+  try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const u=URL.createObjectURL(files[0]);msgEl.innerHTML=`無法直接分享，<a href="${u}" target="_blank" rel="noopener">點這裡開啟</a>後再儲存`;
+}
+
+/* ---- 360 環繞 ---- */
+function grabFrame(maxH){
+  const v=$('vid'),vw=v.videoWidth,vh=v.videoHeight,W=ov.clientWidth,H=ov.clientHeight,sa=W/H,va=vw/vh;let sx=0,sy=0,sw=vw,sh=vh;
+  if(va>sa){sw=vh*sa;sx=(vw-sw)/2}else{sh=vw/sa;sy=(vh-sh)/2}
+  const oh=Math.round(Math.min(maxH,sh)),ow=Math.round(oh*sw/sh),c=document.createElement('canvas');c.width=ow;c.height=oh;
+  c.getContext('2d').drawImage(v,sx,sy,sw,sh,0,0,ow,oh);return c;
+}
+function flash(){const f=$('flash');f.style.opacity=.6;setTimeout(()=>f.style.opacity=0,80)}
+function orbUI(){
+  $('oN').textContent=ORB.n+' 張';$('oM').textContent=ORB.auto?'自動（轉盤）':'手動';$('oI').textContent='每 '+ORB.iv+' 秒';$('oI').style.display=ORB.auto?'':'none';
+  $('oV').style.display=ORB.frames.length>1?'':'none';$('oR').style.display=ORB.frames.length?'':'none';
+  $('oV').className=ORB.frames.length>=ORB.n?'hl':'';
+}
+function take(){
+  if(!$('vid').videoWidth)return;ORB.frames.push(grabFrame(720));ORB.cache=[];flash();
+  if(ORB.frames.length>=ORB.n){clearInterval(ORB.timer);ORB.timer=null;openViewer()}
+  orbUI();if(st.res)show(advise(st.res));
+}
+function orbitShot(){
+  if(!$('vid').videoWidth){startCam();return}
+  if(ORB.frames.length>=ORB.n){openViewer();return}
+  if(ORB.auto){if(ORB.timer){clearInterval(ORB.timer);ORB.timer=null}else{take();if(ORB.frames.length<ORB.n)ORB.timer=setInterval(take,ORB.iv*1000)}}
+  else take();
+  orbUI();
+}
+$('oN').onclick=()=>{if(ORB.frames.length)return;ORB.n=ORB.n===24?36:24;orbUI()};
+$('oM').onclick=()=>{ORB.auto=!ORB.auto;if(ORB.timer){clearInterval(ORB.timer);ORB.timer=null}orbUI()};
+$('oI').onclick=()=>{ORB.iv=ORB.iv>=5?2:ORB.iv+1;orbUI()};
+$('oR').onclick=()=>{if(ORB.timer){clearInterval(ORB.timer);ORB.timer=null}ORB.saved=null;ORB.frames=[];ORB.cache=[];ORB.key=null;orbUI()};
+$('oV').onclick=()=>openViewer();
+function frameOut(i){
+  const f=ORB.frames[i];if(!ORB.cut)return f;
+  if(!ORB.key)ORB.key=bgKey(ORB.frames[0]);
+  return ORB.cache[i]||(ORB.cache[i]=cutout(f,ORB.key,ORB.tol,ORB.bgm));
+}
+function renderV(){const c=$('vc'),f=ORB.frames[ORB.idx];if(!f)return;if(c.width!==f.width){c.width=f.width;c.height=f.height}
+  const x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);x.drawImage(frameOut(ORB.idx),0,0);
+  $('vInfo').textContent=`${ORB.idx+1}/${ORB.frames.length}・${Math.round(ORB.idx*360/ORB.frames.length)}°`}
+function openViewer(){if(ORB.frames.length<2)return;ORB.idx=0;$('v360').style.display='flex';$('vMsg').textContent='';renderV()}
+function stopPlay(){if(ORB.play){clearInterval(ORB.play);ORB.play=null;$('vPlay').textContent='播放'}}
+$('vClose').onclick=()=>{stopPlay();$('v360').style.display='none'};
+$('vPlay').onclick=()=>{if(ORB.play){stopPlay();return}$('vPlay').textContent='暫停';ORB.play=setInterval(()=>{ORB.idx=(ORB.idx+1)%ORB.frames.length;renderV()},1000/12)};
+$('vCut').onclick=()=>{ORB.cut=!ORB.cut;$('vCut').setAttribute('aria-pressed',ORB.cut);ORB.cache=[];
+  if(ORB.cut){const k=bgKey(ORB.frames[0]);ORB.key=k;$('vMsg').textContent=k.lw<1?'已偵測到彩色背景，去背效果較好':'背景是白／灰色，白色零件可能被誤刪；建議改用綠色背景紙'}else $('vMsg').textContent='';renderV()};
+$('vBg').onchange=e=>{ORB.bgm=e.target.value;ORB.cache=[];renderV()};
+$('vTol').oninput=e=>{ORB.tol=+e.target.value;ORB.cache=[];renderV()};
+$('vRedo').onclick=()=>{stopPlay();$('oR').click();$('v360').style.display='none'};
+(function(){const c=$('vc');let down=false,x0=0,i0=0,lx=0,lt=0,vel=0,raf=0;
+  const per=()=>ORB.frames.length/(c.clientWidth*1.1);
+  const setIdx=v=>{const n=ORB.frames.length;const k=((Math.round(v)%n)+n)%n;if(k!==ORB.idx){ORB.idx=k;renderV()}};
+  let pos=0;
+  c.addEventListener('pointerdown',e=>{down=true;cancelAnimationFrame(raf);stopPlay();x0=lx=e.clientX;lt=performance.now();pos=ORB.idx;i0=pos;vel=0;c.setPointerCapture(e.pointerId)});
+  c.addEventListener('pointermove',e=>{if(!down)return;const t=performance.now();vel=(e.clientX-lx)/Math.max(1,t-lt);lx=e.clientX;lt=t;pos=i0-(e.clientX-x0)*per();setIdx(pos)});
+  const up=()=>{if(!down)return;down=false;let v=Math.max(-.6,Math.min(.6,-vel*per()*10));
+    const step=()=>{if(Math.abs(v)<.02)return;pos+=v;v*=.93;setIdx(pos);raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)};
+  c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up)})();
+$('vPics').onclick=async()=>{
+  $('vMsg').textContent='準備照片中…';const files=[];
+  for(let i=0;i<ORB.frames.length;i++){const c=frameOut(i),png=ORB.cut&&ORB.bgm==='none';const b=await toBlob(c,png?'image/png':'image/jpeg',.92);
+    files.push(new File([b],`model-360-${String(i+1).padStart(2,'0')}.${png?'png':'jpg'}`,{type:b.type}))}
+  $('vMsg').textContent='';await shareFiles(files,$('vMsg'));
+};
+$('vVid').onclick=async()=>{
+  const types=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'];
+  const mt=window.MediaRecorder&&types.find(t=>MediaRecorder.isTypeSupported(t));
+  const c=document.createElement('canvas');if(!mt||!c.captureStream){$('vMsg').textContent='這台裝置不支援匯出影片，請改用「儲存照片」';return}
+  stopPlay();const f0=ORB.frames[0];c.width=f0.width;c.height=f0.height;const x=c.getContext('2d');
+  $('vMsg').textContent='製作影片中…';
+  const list=ORB.frames.map((f,i)=>ORB.cut?cutout(f,ORB.key||(ORB.key=bgKey(ORB.frames[0])),ORB.tol,ORB.bgm==='none'?'white':ORB.bgm):f);
+  x.drawImage(list[0],0,0);
+  const rec=new MediaRecorder(c.captureStream(30),{mimeType:mt,videoBitsPerSecond:6e6}),chunks=[];
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};const done=new Promise(r=>rec.onstop=r);rec.start(200);
+  for(let k=0;k<list.length*2;k++){x.drawImage(list[k%list.length],0,0);await new Promise(r=>setTimeout(r,1000/12))}
+  rec.stop();await done;const type=mt.split(';')[0],blob=new Blob(chunks,{type});
+  $('vMsg').textContent='';await shareFiles([new File([blob],'model-360.'+(type==='video/mp4'?'mp4':'webm'),{type})],$('vMsg'));
+};
+
+/* ---- 作品儲存（手機本機） ---- */
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('mcam',1);r.onupgradeneeded=()=>r.result.createObjectStore('sets',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function dbDo(mode,fn){const db=await idb();return new Promise((res,rej)=>{const tx=db.transaction('sets',mode),st2=tx.objectStore('sets');const r=fn(st2);tx.oncomplete=()=>res(r&&r.result);tx.onerror=()=>rej(tx.error)})}
+async function outBlobs(){const png=ORB.cut&&ORB.bgm==='none';const out=[];for(let i=0;i<ORB.frames.length;i++)out.push(await toBlob(frameOut(i),png?'image/png':'image/jpeg',.88));return out}
+$('vSave').onclick=async()=>{
+  try{$('vMsg').textContent='儲存中…';const blobs=await outBlobs();const id=ORB.saved||Date.now();
+    await dbDo('readwrite',o=>o.put({id,date:new Date().toLocaleString('zh-TW'),n:blobs.length,frames:blobs}));ORB.saved=id;
+    $('vMsg').textContent='已存到「我的 360 作品」，之後可在相機開啟畫面或 360 模式打開';
+  }catch(e){$('vMsg').textContent='這個瀏覽器無法儲存作品，請改用匯出'}
+};
+async function openGal(){
+  $('gal').style.display='flex';$('galMsg').textContent='';let sets=[];
+  try{sets=(await dbDo('readonly',o=>o.getAll()))||[]}catch(e){$('galMsg').textContent='無法讀取作品'}
+  sets.sort((a,b)=>b.id-a.id);
+  $('galList').innerHTML=sets.length?sets.map(x=>`<button class="gi" data-id="${x.id}"><img alt="" data-th="${x.id}"><span>${x.date}・${x.n} 張<b class="del" data-del="${x.id}">刪除</b></span></button>`).join(''):'<p class="vmsg">還沒有作品。拍完 360 後按「存到作品」。</p>';
+  sets.forEach(x=>{const im=$('galList').querySelector(`img[data-th="${x.id}"]`);if(im)im.src=URL.createObjectURL(x.frames[0])});
+  $('gal')._sets=sets;
+}
+$('galBtn').onclick=openGal;$('oG').onclick=openGal;$('galClose').onclick=()=>{$('gal').style.display='none'};
+$('galList').addEventListener('click',async e=>{
+  const d=e.target.closest('[data-del]');if(d){e.stopPropagation();await dbDo('readwrite',o=>o.delete(+d.dataset.del));openGal();return}
+  const b=e.target.closest('.gi');if(!b)return;const x=($('gal')._sets||[]).find(y=>y.id===+b.dataset.id);if(!x)return;
+  $('galMsg').textContent='載入中…';
+  const frames=[];for(const bl of x.frames){const bm=await createImageBitmap(bl);const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);frames.push(c)}
+  ORB.frames=frames;ORB.n=frames.length;ORB.cache=[];ORB.key=null;ORB.cut=false;ORB.saved=x.id;$('vCut').setAttribute('aria-pressed',false);
+  $('gal').style.display='none';openViewer();
+});
+$('vHtml').onclick=async()=>{
+  $('vMsg').textContent='製作網頁中…';const blobs=await outBlobs();
+  const urls=await Promise.all(blobs.map(b=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)})));
+  const bg=ORB.cut&&ORB.bgm==='black'?'#000':'#fff';
+  const html=`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>模型 360</title>
+<style>body{margin:0;background:${bg};font:14px -apple-system,sans-serif;color:#888;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh}
+img{max-width:100vw;max-height:88vh;touch-action:none;user-select:none;-webkit-user-drag:none;cursor:grab}p{margin:8px}</style></head>
+<body><img id="v" alt="模型 360 度檢視" draggable="false"><p>左右滑動旋轉</p><script>
+const F=${JSON.stringify(urls)};const im=document.getElementById('v');F.forEach(u=>{new Image().src=u});
+let i=0,pos=0,down=false,x0=0,i0=0,lx=0,lt=0,vel=0,raf=0,auto=true;const per=()=>F.length/(im.clientWidth*1.1||300);
+const set=v=>{const k=((Math.round(v)%F.length)+F.length)%F.length;if(k!==i){i=k;im.src=F[i]}};im.src=F[0];
+im.addEventListener('pointerdown',e=>{auto=false;down=true;cancelAnimationFrame(raf);x0=lx=e.clientX;lt=performance.now();i0=pos=i;im.setPointerCapture(e.pointerId)});
+im.addEventListener('pointermove',e=>{if(!down)return;const t=performance.now();vel=(e.clientX-lx)/Math.max(1,t-lt);lx=e.clientX;lt=t;pos=i0-(e.clientX-x0)*per();set(pos)});
+const up=()=>{if(!down)return;down=false;let v=Math.max(-.6,Math.min(.6,-vel*per()*10));const st=()=>{if(Math.abs(v)<.02)return;pos+=v;v*=.93;set(pos);raf=requestAnimationFrame(st)};raf=requestAnimationFrame(st)};
+im.addEventListener('pointerup',up);im.addEventListener('pointercancel',up);
+setTimeout(function a(){if(!auto)return;pos=i+1;set(pos);setTimeout(a,90)},600);
+<\/script></body></html>`;
+  $('vMsg').textContent='';
+  await shareFiles([new File([html],'model-360.html',{type:'text/html'})],$('vMsg'));
+};
+
+/* ---- 快門 ---- */
+let shotBlob=null,shotCanvas=null;
+$('shut').onclick=()=>{
+  if(M[st.m].id==='orbit'&&!st.still){orbitShot();return}
+  if(st.still){$('pick').click();return}
+  const v=$('vid');if(!v.videoWidth){startCam();return}
+  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+  shotCanvas=c;c.toBlob(b=>{shotBlob=b;$('shotImg').src=URL.createObjectURL(b);$('shotMsg').textContent='去背請用素色背景（綠色紙效果最好）';$('sheet').style.display='flex'},'image/jpeg',.95);
+};
+$('share').onclick=async()=>{
+  if(!shotBlob)return;const png=shotBlob.type==='image/png';await shareFiles([new File([shotBlob],png?'model-cutout.png':'model.jpg',{type:shotBlob.type})],$('shotMsg'));
+};
+async function doCut(){
+  if(!shotCanvas)return;$('shotMsg').textContent='去背中…';await new Promise(r=>setTimeout(r,30));
+  const sc=Math.min(1,1600/Math.max(shotCanvas.width,shotCanvas.height)),c=document.createElement('canvas');
+  c.width=Math.round(shotCanvas.width*sc);c.height=Math.round(shotCanvas.height*sc);c.getContext('2d').drawImage(shotCanvas,0,0,c.width,c.height);
+  const k=bgKey(c),out=cutout(c,k,+$('cutTol').value,'none');shotBlob=await toBlob(out,'image/png');$('shotImg').src=URL.createObjectURL(shotBlob);
+  $('shotMsg').textContent=k.lw<1?'已去背（透明 PNG）。邊緣不乾淨就調整強度':'已去背。背景是白／灰色時白色零件可能被誤刪，建議綠色背景紙';
+}
+$('cutBtn').onclick=doCut;$('cutTol').onchange=()=>{if(shotBlob&&shotBlob.type==='image/png')doCut()};
+$('closeSheet').onclick=()=>{$('sheet').style.display='none'};
+draw();
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+}
+</script>
+</body>
+</html>
