@@ -109,6 +109,22 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--y);outline-off
 .gi span{display:block;font-size:12px;color:var(--dim);margin-top:4px}
 .gi .del{float:right;color:#ff6961}
 #vCut[aria-pressed=true]{background:var(--y);color:#111}
+.scroll-y{overflow-y:auto}
+@media (orientation:landscape) and (max-height:620px){
+ #app{flex-direction:row}
+ .bar{width:min(46vw,400px);flex:none;overflow:hidden;padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 6px) calc(env(safe-area-inset-bottom) + 6px) 0;display:flex;flex-direction:column}
+ .bar>*{flex-shrink:0}
+ .bar>.card{flex:1 1 auto;min-height:0;overflow-y:auto}
+ .pos,.card{margin-left:8px;margin-right:4px}
+ .pos{padding:6px 10px;gap:4px}
+ .modes{padding:4px 35% 6px}
+ .kv{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .row{padding:6px 18px 0}
+ #shut{width:60px;height:60px}.round{width:44px;height:44px}
+ .top{padding-left:calc(env(safe-area-inset-left) + 90px);padding-right:70px}
+ #prepBtn{left:calc(env(safe-area-inset-left) + 10px)}
+ .more{max-height:none}
+}
 @media(prefers-reduced-motion:no-preference){.pill{transition:background .2s}}
 </style>
 </head>
@@ -253,7 +269,18 @@ const EXT={
  rim:{bg:'黑紙或黑絨布',bgc:'#111111',ang:[-5,10],at:'平視 0–10°',hgt:'胸口高度',fh:[.55,.85],sub:1},
  orbit:{bg:'綠色紙（方便去背）',bgc:'#3fae4a',ang:[-5,10],at:'平視～微仰 0–10°',hgt:'腰部到胸口，固定不動',fh:[.55,.85],sub:1}};
 M.forEach(m=>Object.assign(m,EXT[m.id]));
-const SC=[{n:'SD',h:8},{n:'HG/RG',h:13},{n:'MG',h:18},{n:'PG',h:30}];
+const SC=[{n:'SD',h:8,sd:true},{n:'MGSD',h:12,sd:true},{n:'HG/RG',h:13},{n:'MG',h:18},{n:'PG',h:30}];
+const SDX={
+ front:{ang:[-10,5],at:'平視或微俯 0–10°',hgt:'臉部高度',tip:'SD 頭身比大：對焦在眼睛，略微俯拍 5–10° 更可愛'},
+ hero:{ang:[-8,10],at:'平視 ±10°',hgt:'胸口高度',tip:'SD 斜角用平視就好；仰拍時臉會被身體擋住、看起來變扁'},
+ bust:{sub:.7,tip:'SD 半身幾乎就是頭＋胸口，讓臉占畫面 2/3，眼睛放上方三分線'},
+ side:{tip:'SD 側面頭部很突出，留空間給臉朝向的方向，天線不要被切掉'},
+ back:{tip:'SD 背包比例大，背面照也很有份量；轉 3/4 背面讓臉入鏡'},
+ high:{ang:[-35,-15],at:'俯 15–35°',tip:'SD 適合從上往下拍，大頭配仰望的眼睛最可愛'},
+ weapon:{tip:'SD 武器較短，透視效果弱；改讓拳頭或盾牌靠近鏡頭'},
+ part:{tip:'MGSD 有完整內構，骨架、關節、內部機構都值得特寫'},
+ orbit:{tip:'SD 體積小，轉盤放高一點，手機與模型臉部同高'}};
+function cur(){const m=M[st.m];if(!SC[st.sc]||!SC[st.sc].sd||!SDX[m.id])return m;const x=SDX[m.id];return Object.assign({},m,x,{tips:[x.tip,...m.tips]})}
 const T1=Math.tan(35*Math.PI/180); // 1× 長邊半視角（估計）
 const r5=v=>Math.max(1,Math.round(v/5)*5)||1, r1=v=>Math.max(1,Math.round(v));
 const L=[
@@ -295,10 +322,10 @@ function lightSVG(l){
   return `<svg class="lsvg" viewBox="0 0 300 200" role="img" aria-label="${l.name}燈位俯視圖">${g}</svg>`;
 }
 const $=id=>document.getElementById(id);
-const st={m:0,lt:0,sc:1,k:1,vfrac:.85,grid:true,stream:null,devs:[],di:0,tilt:null,beta:null,still:false,res:null};
+const st={m:0,lt:0,sc:2,k:1,vfrac:.85,grid:true,stream:null,devs:[],di:0,tilt:null,beta:null,still:false,res:null};
 const ORB={n:24,auto:true,iv:3,frames:[],timer:null,key:null,cut:false,tol:40,bgm:'white',idx:0,play:null,cache:[],saved:null};
-try{const s=JSON.parse(localStorage.getItem('mcam')||'{}');if(s.m!=null)st.m=s.m;if(s.grid!=null)st.grid=s.grid;if(s.sc!=null)st.sc=s.sc;if(s.lt!=null)st.lt=s.lt}catch(e){}
-const save=()=>{try{localStorage.setItem('mcam',JSON.stringify({m:st.m,grid:st.grid,sc:st.sc,lt:st.lt}))}catch(e){}};
+try{const s=JSON.parse(localStorage.getItem('mcam')||'{}');if(s.m!=null)st.m=s.m;if(s.grid!=null)st.grid=s.grid;if(s.sc!=null)st.sc=s.scv===2?s.sc:[0,2,3,4][s.sc]??2;if(s.lt!=null)st.lt=s.lt}catch(e){}
+const save=()=>{try{localStorage.setItem('mcam',JSON.stringify({m:st.m,grid:st.grid,sc:st.sc,scv:2,lt:st.lt}))}catch(e){}};
 
 $('lts').innerHTML=L.map((l,i)=>`<button data-i="${i}" aria-pressed="false"><i style="background:${l.dot}"></i>${l.name}</button>`).join('');
 $('lts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.lt=+b.dataset.i;save();renderMode();openPrep();if(st.still&&st.res){show(advise(st.res))}});
@@ -306,7 +333,7 @@ $('modes').innerHTML=M.map((m,i)=>`<button data-i="${i}" aria-pressed="false">${
 function tgtRange(m,k,vfrac){ if(!m.fh)return null;const H=SC[st.sc].h*m.sub,t=2*T1/k*vfrac;return[H/(t*m.fh[1]),H/(t*m.fh[0])]}
 function distTxt(m){if(m.dist)return m.dist;const k=m.lens==='2×'?2:1;const r=tgtRange(m,k,st.vfrac);return `${r5(r[0])}–${r5(r[1])} cm`}
 function renderMode(){
-  const m=M[st.m],lt=L[st.lt];
+  const m=cur(),lt=L[st.lt];
   document.querySelectorAll('#lts button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===st.lt));
   document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===st.m));
   document.querySelector(`#modes button[data-i="${st.m}"]`).scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});
@@ -334,7 +361,7 @@ const PREP=[
 const WHY={front:'白色機體不會和背景混在一起，陰影柔和',back:'看得清背包輪廓',side:'側面輪廓最清楚',hero:'有層次感，機體更立體',bust:'暗背景讓臉部與感測器跳出來',part:'深色背景讓刻線與細節更明顯',flat:'乾淨好對齊，零件顏色最準',high:'地台與情景一起入鏡',weapon:'前景武器與背景分得開',rim:'背景越黑，輪廓光越明顯',orbit:'要去背時選模型身上沒有的顏色，整圈都要在背景範圍內'};
 let prepDone=[];
 function openPrep(){
-  const m=M[st.m];$('prepFor').textContent=`目前構圖：${m.name}`;$('prepSw').style.background=m.bgc;$('prepBg').textContent='背景建議：'+m.bg;const lt0=L[st.lt];$('prepWhy').textContent=(WHY[m.id]||'')+`。目前光調「${lt0.name}」建議用${lt0.bgn}`;
+  const m=cur();$('prepFor').textContent=`目前構圖：${m.name}`;$('prepSw').style.background=m.bgc;$('prepBg').textContent='背景建議：'+m.bg;const lt0=L[st.lt];$('prepWhy').textContent=(WHY[m.id]||'')+`。目前光調「${lt0.name}」建議用${lt0.bgn}`;
   const lt=L[st.lt];$('prepList').innerHTML=PREP.map(([t,d],i)=>[t,t==='燈光就位'?`${lt.name}：${lt.setup[0]}；${lt.setup[1]}`:d]).map(([t,d],i)=>`<label><input type="checkbox" data-i="${i}" ${prepDone.includes(i)?'checked':''}><div><b>${t}</b><span>${d}</span></div></label>`).join('');
   $('ltBox').innerHTML=`<p>${lt.mood}・曝光 ${lt.ev}</p>${lightSVG(lt)}<ul>${lt.setup.map(t=>`<li>${t}</li>`).join('')}</ul>`;
   $('prep').style.display='flex';
@@ -351,7 +378,7 @@ new ResizeObserver(sizeOv).observe($('stage'));
 function line(x1,y1,x2,y2){oc.beginPath();oc.moveTo(x1,y1);oc.lineTo(x2,y2);oc.stroke()}
 function draw(){
   const W=ov.clientWidth,H=ov.clientHeight;oc.clearRect(0,0,W,H);
-  const m=M[st.m],Y='#ffd60a';
+  const m=cur(),Y='#ffd60a';
   if(m.id==='orbit'&&ORB.frames.length&&!st.still){oc.globalAlpha=.3;oc.drawImage(ORB.frames[0],0,0,W,H);oc.globalAlpha=1}
   if(st.grid){
     oc.strokeStyle='rgba(255,255,255,.4)';oc.lineWidth=1;oc.setLineDash([]);
@@ -374,9 +401,9 @@ function draw(){
   // 水平
   if(st.tilt!=null){
     const flat=m.id==='flat';const cx=W/2,cy=H/2;
-    if(flat){const bx=Math.max(-40,Math.min(40,st.tilt*3)),by=Math.max(-40,Math.min(40,(st.beta||0)*3));
+    if(flat){const bx=Math.max(-40,Math.min(40,(st.fx||0)*3)),by=Math.max(-40,Math.min(40,-(st.fy||0)*3));
       oc.lineWidth=2;oc.strokeStyle='#fff';line(cx-14,cy,cx+14,cy);line(cx,cy-14,cx,cy+14);
-      const ok=Math.abs(st.tilt)<3&&Math.abs(st.beta||0)<3;oc.strokeStyle=ok?'#30d158':Y;line(cx+bx-12,cy+by,cx+bx+12,cy+by);line(cx+bx,cy+by-12,cx+bx,cy+by+12)}
+      const ok=Math.abs(st.fx||0)<3&&Math.abs(st.fy||0)<3;oc.strokeStyle=ok?'#30d158':Y;line(cx+bx-12,cy+by,cx+bx+12,cy+by);line(cx+bx,cy+by-12,cx+bx,cy+by+12)}
     else{const a=-st.tilt*Math.PI/180,ok=Math.abs(st.tilt)<1.5;oc.strokeStyle=ok?'#30d158':'rgba(255,214,10,.9)';oc.lineWidth=2;
       line(cx-60*Math.cos(a),cy-60*Math.sin(a),cx-20*Math.cos(a),cy-20*Math.sin(a));line(cx+20*Math.cos(a),cy+20*Math.sin(a),cx+60*Math.cos(a),cy+60*Math.sin(a))}
   }
@@ -411,7 +438,7 @@ function analyze(){
   return{sd:lsd,bgm:bm,mean:sum/n,hi:hi/n*100,lo:lo/n*100,rb:R/Math.max(1,B),clean,box,cx,cy,frac};
 }
 function advise(r){
-  const m=M[st.m],c=m.check,out=[];const fix=(t,s)=>out.push({t,s});
+  const m=cur(),c=m.check,out=[];const fix=(t,s)=>out.push({t,s});
   if(!r)return[{t:'等待畫面',s:''}];
   const lt=L[st.lt];
   if(c.dark){if(r.mean>90)fix('背景不夠暗','換黑紙背景，曝光往下拖到 −1.0');}
@@ -421,7 +448,7 @@ function advise(r){
   else if(lt.sd&&r.sd<lt.sd)fix('對比不夠','主燈移到正側面 90°，拿掉一層柔光');
   if(lt.dark&&r.bgm>70)fix('背景不夠暗','換黑紙，或讓燈只照到模型');
   if(!r.clean)fix('背景太雜','鋪素色厚紙彎成 L 形無縫背景');
-  if(c.flat&&st.tilt!=null&&(Math.abs(st.tilt)>3||Math.abs(st.beta||0)>3))fix('手機沒有放平','讓兩個十字重疊');
+  if(c.flat&&st.fx!=null&&(Math.abs(st.fx)>3||Math.abs(st.fy)>3))fix('手機沒有放平','讓兩個十字重疊');
   if(!c.flat&&st.tilt!=null&&Math.abs(st.tilt)>2)fix(`手機傾斜 ${Math.abs(st.tilt).toFixed(0)}°`,'對齊水平線');
   if(r.box){
     const[x0,y0,x1,y1]=r.box,h=y1-y0,w=x1-x0,area=w*h,edge=x0<.02||y0<.02||x1>.98||y1>.98;
@@ -434,21 +461,21 @@ function advise(r){
     if(c.bust){if(h<.7)fix('還不夠近','靠近到腰部以上填滿畫面');if(y0>.25)fix('頭部太低','把頭部放到上方三分線');if(y0<.02)fix('頭頂被切','往上留一點空間')}
     if(c.fill&&area<c.fill)fix('主體太小',m.id==='part'?'再靠近，或切到微距':m.id==='weapon'?'再靠近，讓武器伸向鏡頭':'零件排滿到框線附近');
   }
-  const pt=pitch(),mm=M[st.m];
+  const pt=pitch(),mm=cur();
   if(pt!=null&&!c.flat){if(pt<mm.ang[0])fix('角度太俯',`鏡頭往上仰約 ${r1(mm.ang[0]-pt)}°・${mm.hgt}`);else if(pt>mm.ang[1])fix('角度太仰',`鏡頭往下壓約 ${r1(pt-mm.ang[1])}°・${mm.hgt}`);}
   if(!L[st.lt].gel){if(r.rb>1.25)fix('色調偏黃','換白光燈，或事後色溫往藍');else if(r.rb<.82)fix('色調偏藍','色溫往暖一點');}
   return out;
 }
-function pitch(){return st.beta==null?null:st.beta-90}
+function pitch(){return st.pv==null?null:st.pv}
 function calcDist(r){
-  const m=M[st.m];st.dist=null;if(!r||!r.box)return;
+  const m=cur();st.dist=null;if(!r||!r.box)return;
   const h=r.box[3]-r.box[1];
   if(m.fh){const rng=tgtRange(m,st.k,st.vfrac);const H=SC[st.sc].h*m.sub;const cur=H/(2*T1/st.k*st.vfrac*h);st.dist={cur,rng,abs:true}}
   else{const area=(r.box[2]-r.box[0])*h,need=m.check.fill;st.dist={ratio:Math.sqrt(need/Math.max(area,.001))}}
 }
 function pos(v,lo,hi){return Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100))}
 function gauges(){
-  const m=M[st.m],d=st.dist,L=Math.log;
+  const m=cur(),d=st.dist,L=Math.log;
   const dz=$('dZone'),dm=$('dMk'),dt=$('dTxt');
   if(d&&d.abs){const mid=(d.rng[0]+d.rng[1])/2,f=v=>pos(L(v/mid),-L(2.5),L(2.5));
     dz.style.left=f(d.rng[0])+'%';dz.style.width=(f(d.rng[1])-f(d.rng[0]))+'%';dm.style.display='';dm.style.left=f(d.cur)+'%';
@@ -465,8 +492,8 @@ function gauges(){
 }
 function show(list){
   const h1=$('hint'),h2=$('hint2');
-  if(M[st.m].id==='orbit'){const k=ORB.frames.length,step=360/ORB.n;const p={t:k?`第 ${k}/${ORB.n} 張`:`360 環繞・${ORB.n} 張`,s:ORB.timer?`拍完後轉 ${step}°`:k?(ORB.auto?'按快門繼續自動拍':`轉 ${step}° 再按快門`):'對齊後按快門開始'};list=list.slice(0,1);list.push(p);if(list.length===1)list.unshift({t:'構圖 OK',s:'保持不動'});}
-  if(!list.length){h1.className='pill ok';h1.querySelector('span').innerHTML=`構圖 OK，可以拍了 <small>${M[st.m].lens}・曝光 ${M[st.m].ev}</small>`;h2.style.display='none';return}
+  if(cur().id==='orbit'){const k=ORB.frames.length,step=360/ORB.n;const p={t:k?`第 ${k}/${ORB.n} 張`:`360 環繞・${ORB.n} 張`,s:ORB.timer?`拍完後轉 ${step}°`:k?(ORB.auto?'按快門繼續自動拍':`轉 ${step}° 再按快門`):'對齊後按快門開始'};list=list.slice(0,1);list.push(p);if(list.length===1)list.unshift({t:'構圖 OK',s:'保持不動'});}
+  if(!list.length){h1.className='pill ok';h1.querySelector('span').innerHTML=`構圖 OK，可以拍了 <small>${cur().lens}・曝光 ${cur().ev}</small>`;h2.style.display='none';return}
   h1.className='pill';h1.querySelector('span').innerHTML=`${list[0].t} <small>${list[0].s}</small>`;
   if(list[1]){h2.style.display='';h2.className='pill';h2.querySelector('span').innerHTML=`${list[1].t} <small>${list[1].s}</small>`}else h2.style.display='none';
 }
@@ -505,9 +532,15 @@ $('lens').onclick=async()=>{
   st.di=(st.di+1)%st.devs.length;try{await openStream(st.devs[st.di].deviceId)}catch(e){}
 };
 window.addEventListener('deviceorientation',e=>{
-  if(e.gamma==null)return;st.tilt=e.gamma;st.beta=e.beta;
-  const l=$('lvl');l.style.display='block';const flat=M[st.m].id==='flat';
-  const v=flat?Math.max(Math.abs(e.gamma),Math.abs(e.beta)):Math.abs(e.gamma);
+  if(e.gamma==null||e.beta==null)return;
+  const R=Math.PI/180,b=e.beta*R,g=e.gamma*R,ux=-Math.sin(g)*Math.cos(b),uy=Math.sin(b),uz=Math.cos(g)*Math.cos(b);
+  let a=0;try{a=(screen.orientation&&screen.orientation.angle!=null)?screen.orientation.angle:(window.orientation||0)}catch(x){}
+  a*=R;let sx=ux*Math.cos(a)-uy*Math.sin(a),sy=ux*Math.sin(a)+uy*Math.cos(a);
+  if(a&&sy<-.3&&Math.abs(uz)<.9){a=-a;sx=ux*Math.cos(a)-uy*Math.sin(a);sy=ux*Math.sin(a)+uy*Math.cos(a)}
+  const D=180/Math.PI,cl=v=>Math.max(-1,Math.min(1,v));
+  st.pv=Math.asin(cl(-uz))*D;st.tilt=Math.atan2(sx,sy)*D;st.fx=Math.asin(cl(sx))*D;st.fy=Math.asin(cl(sy))*D;st.beta=0;
+  const l=$('lvl');l.style.display='block';const flat=cur().id==='flat';
+  const v=flat?Math.max(Math.abs(st.fx),Math.abs(st.fy)):Math.abs(st.tilt);
   l.textContent=(flat?'平 ':'斜 ')+v.toFixed(0)+'°';l.className='lvl'+(v<(flat?3:1.5)?' ok':'');
 });
 
@@ -686,7 +719,7 @@ setTimeout(function a(){if(!auto)return;pos=i+1;set(pos);setTimeout(a,90)},600);
 /* ---- 快門 ---- */
 let shotBlob=null,shotCanvas=null;
 $('shut').onclick=()=>{
-  if(M[st.m].id==='orbit'&&!st.still){orbitShot();return}
+  if(cur().id==='orbit'&&!st.still){orbitShot();return}
   if(st.still){$('pick').click();return}
   const v=$('vid');if(!v.videoWidth){startCam();return}
   const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
