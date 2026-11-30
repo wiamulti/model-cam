@@ -110,6 +110,9 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--y);outline-off
 .gi .del{float:right;color:#ff6961}
 #vCut[aria-pressed=true]{background:var(--y);color:#111}
 .scroll-y{overflow-y:auto}
+.lg2{display:flex;gap:10px;align-items:center}
+.round.hq{font-size:11px;font-weight:700;color:var(--y);line-height:1.1;text-align:center;cursor:pointer}
+.row #lens{margin-left:52px}
 .sum{display:flex;gap:12px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;font-size:14px;align-items:baseline}
 .sum::-webkit-scrollbar{display:none}
 .sum span{color:var(--dim);font-size:12px;flex:none}.sum b{font-weight:600;margin-left:3px;color:#f5f5f7}
@@ -190,7 +193,9 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--y);outline-off
       <div class="more" id="more"></div>
     </div>
     <div class="row">
-      <button class="round" id="grid" aria-pressed="true" aria-label="構圖線">線</button>
+      <div class="lg2"><button class="round" id="grid" aria-pressed="true" aria-label="構圖線">線</button>
+      <label class="round hq" for="hqIn" id="hq" role="button" aria-label="用 iPhone 相機拍高畫質照片">高畫質</label>
+      <input class="vis" type="file" id="hqIn" accept="image/*" capture="environment"></div>
       <button id="shut" aria-label="拍照"></button>
       <button class="round" id="lens" aria-label="切換鏡頭">1×</button>
     </div>
@@ -746,12 +751,35 @@ $('shut').onclick=()=>{
   const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
   shotCanvas=c;c.toBlob(b=>{shotBlob=b;$('shotImg').src=URL.createObjectURL(b);$('shotMsg').textContent='去背請用素色背景（綠色紙效果最好）';$('sheet').style.display='flex'},'image/jpeg',.95);
 };
+/* ---- 高畫質：交給 iPhone 內建相機拍 ---- */
+function resumeCam(){
+  if(!st.stream||st.still)return;const t=st.stream.getVideoTracks()[0];
+  if(!t||t.readyState==='ended'){openStream(st.devs[st.di]&&st.di?st.devs[st.di].deviceId:undefined).then(()=>requestAnimationFrame(loop)).catch(()=>{})}
+  else $('vid').play().catch(()=>{});
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(resumeCam,300)});
+window.addEventListener('focus',()=>setTimeout(resumeCam,300));
+$('hqIn').addEventListener('change',e=>{
+  const f=e.target.files&&e.target.files[0];e.target.value='';setTimeout(resumeCam,300);if(!f)return;
+  const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{
+    const w=im.naturalWidth,h=im.naturalHeight,sc=Math.min(1,2400/Math.max(w,h)),c=document.createElement('canvas');
+    c.width=Math.round(w*sc);c.height=Math.round(h*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.hq=true;
+    shotCanvas=c;shotBlob=f;$('shotImg').src=u;
+    $('shotMsg').textContent=`高畫質原檔 ${w}×${h}，「儲存／分享」會存原始畫質；要去背請按去背`;
+    $('sheet').style.display='flex';
+  };
+  im.onerror=()=>{$('hint').querySelector('span').textContent='這張照片讀不出來，請再拍一次'};
+  im.src=u;
+});
 $('share').onclick=async()=>{
-  if(!shotBlob)return;const png=shotBlob.type==='image/png';await shareFiles([new File([shotBlob],png?'model-cutout.png':'model.jpg',{type:shotBlob.type})],$('shotMsg'));
+  if(!shotBlob)return;const t=shotBlob.type||'image/jpeg',ext=t==='image/png'?'png':/hei[cf]/.test(t)?'heic':'jpg';
+  const nm=t==='image/png'?'model-cutout.png':(shotCanvas&&shotCanvas.hq?'model-hq.':'model.')+ext;
+  await shareFiles([new File([shotBlob],nm,{type:t})],$('shotMsg'));
 };
 async function doCut(){
   if(!shotCanvas)return;$('shotMsg').textContent='去背中…';await new Promise(r=>setTimeout(r,30));
-  const sc=Math.min(1,1600/Math.max(shotCanvas.width,shotCanvas.height)),c=document.createElement('canvas');
+  const cap=shotCanvas.hq?2400:1600,sc=Math.min(1,cap/Math.max(shotCanvas.width,shotCanvas.height)),c=document.createElement('canvas');
   c.width=Math.round(shotCanvas.width*sc);c.height=Math.round(shotCanvas.height*sc);c.getContext('2d').drawImage(shotCanvas,0,0,c.width,c.height);
   const k=bgKey(c),out=cutout(c,k,+$('cutTol').value,'none');shotBlob=await toBlob(out,'image/png');$('shotImg').src=URL.createObjectURL(shotBlob);
   $('shotMsg').textContent=k.lw<1?'已去背（透明 PNG）。邊緣不乾淨就調整強度':'已去背。背景是白／灰色時白色零件可能被誤刪，建議綠色背景紙';
